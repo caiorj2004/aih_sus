@@ -1,0 +1,53 @@
+name: Avaliação do assistente
+
+# Manual: Actions > Avaliação do assistente > Run workflow. Usa a cota gratuita do Groq, a mesma do app.
+# Para no teto de chamadas e guarda o progresso: rode de novo (no dia seguinte, se a cota acabar) até completar.
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: Versão do prompt
+        default: v1
+      max_chamadas:
+        description: Teto de chamadas ao modelo nesta execução
+        default: "80"
+
+permissions:
+  contents: read
+
+concurrency: avaliacao
+
+jobs:
+  avaliar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSAO: ${{ inputs.versao }}
+      MAX_CHAMADAS: ${{ inputs.max_chamadas }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: avaliacao/resultados
+          key: avaliacao-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: avaliacao-
+      - run: python avaliacao/avaliar.py --versao "$VERSAO" --max-chamadas "$MAX_CHAMADAS"
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      - if: always()
+        run: cat avaliacao/resultados/*-"$VERSAO"-*.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: avaliacao/resultados
+          key: avaliacao-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados
+          path: avaliacao/resultados
