@@ -18,13 +18,15 @@ Com LLM_PROVIDER = "bedrock", as credenciais vêm da cadeia padrão da AWS (AWS_
 AWS_SECRET_ACCESS_KEY e AWS_DEFAULT_REGION nos secrets), de preferência de um usuário IAM com
 chave permanente e só a permissão do Bedrock.
 """
+import time
 import unicodedata
 
 import streamlit as st
 
-from assistente import criar_llm, montar_prompt, responder
+from assistente import FalhaDoAgente, Resposta, criar_llm, montar_prompt, responder
 from dados import consultar
-from registro_logs import destino_configurado, salvar_log
+from registro_logs import destino_configurado, medidas, salvar_log
+
 EXEMPLOS = [
     "Qual o valor total gasto por ano?",
     "Quais as 5 UFs com maior valor em cirurgias do aparelho circulatório em 2025?",
@@ -61,17 +63,25 @@ def _normalizar(t: str) -> str:
 
 
 @st.cache_data(ttl=6 * 3600, max_entries=200, show_spinner=False)
-def _resposta_em_cache(pergunta_normalizada: str, pergunta: str, provedor: str, modelo, api_key, regiao):
-    """Perguntas repetidas (sem histórico) não gastam a cota do provedor de novo."""
-    return responder(pergunta, _llm(provedor, modelo, api_key, regiao), consultar, _prompt())
+def _resposta_em_cache(pergunta_normalizada: str, _pergunta: str, provedor: str, modelo, api_key, regiao,
+                       _execucoes: list):
+    """Perguntas repetidas (sem histórico) não gastam a cota do provedor de novo.
+
+    Argumentos com "_" ficam fora da chave do cache: só a pergunta normalizada conta.
+    O corpo só roda quando a resposta não está no cache: `_execucoes` vazia depois da chamada = acerto.
+    """
+    _execucoes.append(1)
+    return responder(_pergunta, _llm(provedor, modelo, api_key, regiao), consultar, _prompt())
 
 
-def _registrar(pergunta: str, resposta: str) -> None:
+def _registrar(pergunta: str, resposta: str, m: dict) -> None:
     """Grava a conversa e avisa na tela se o banco falhou (antes a falha era silenciosa)."""
-    r = salvar_log(pergunta, resposta)
+    r = salvar_log(pergunta, resposta, m)
     if r.erro:
         st.toast(f"O log desta conversa não foi gravado no banco ({r.erro.split(':')[0]}); "
                  f"ficou no {r.destino}. Detalhes nos logs do app.", icon="⚠️")
+    elif r.aviso:
+        st.toast(f"Conversa gravada no banco sem todas as medidas: {r.aviso}.", icon="⚠️")
 
 
 def _mostrar_consultas(resp) -> None:
@@ -128,14 +138,19 @@ def render_chat_page() -> None:
         st.markdown(pergunta)
 
     with st.chat_message("assistant"):
+        execucoes, inicio = [], time.perf_counter()
         try:
             with st.spinner("Consultando os dados..."):
                 args = (cfg["provedor"], cfg["modelo"], cfg["api_key"], cfg["regiao"])
                 if historico:
                     resp = responder(pergunta, _llm(*args), consultar, _prompt(), historico)
                 else:
-                    resp = _resposta_em_cache(_normalizar(pergunta), pergunta, *args)
-        except Exception as exc:
+                    resp = _resposta_em_cache(_normalizar(pergunta), pergunta, *args, _execucoes=execucoes)
+        except Exception as falha:
+            if isinstance(falha, FalhaDoAgente):
+                exc, parcial = falha.causa, falha.parcial
+            else:  # falhou antes do agente (ex.: configuração do modelo)
+                exc, parcial = falha, Resposta(texto="", modelo=cfg["modelo"] or "")
             nome = type(exc).__name__
             if "RateLimit" in nome or "429" in str(exc):
                 aviso = "A cota gratuita do modelo foi atingida no momento. Tente de novo em alguns minutos."
@@ -144,10 +159,12 @@ def render_chat_page() -> None:
             else:
                 aviso = "Não consegui responder agora. Tente reformular a pergunta."
             st.error(aviso)
-            _registrar(pergunta, f"ERRO: {nome}: {exc}"[:2000])
+            erro = f"{nome}: {exc}"[:2000]
+            _registrar(pergunta, f"ERRO: {erro}", medidas(parcial, time.perf_counter() - inicio, erro=erro))
             st.session_state.chat_messages.append({"role": "assistant", "content": aviso})
             return
+        latencia, do_cache = time.perf_counter() - inicio, not historico and not execucoes
         st.markdown(resp.texto)
         _mostrar_consultas(resp)
     st.session_state.chat_messages.append({"role": "assistant", "content": resp.texto, "resposta": resp})
-    _registrar(pergunta, resp.texto)
+    _registrar(pergunta, resp.texto, medidas(resp, latencia, cache_app=do_cache))
