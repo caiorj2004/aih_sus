@@ -25,6 +25,7 @@ import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 import streamlit as st
 from sqlalchemy import create_engine, inspect, text
@@ -35,6 +36,7 @@ from custos import custo_estimado
 LOG_LOCAL = Path(__file__).parent / "logs" / "agente_logs.csv"
 _CAMPOS = ("host", "database", "username", "password")
 _log = logging.getLogger("aih_sus.logs")
+_FUSO = ZoneInfo("America/Sao_Paulo")  # o servidor do Streamlit Cloud usa UTC
 _trava_csv = threading.Lock()
 
 COLUNAS_MEDIDAS = {
@@ -57,6 +59,11 @@ COLUNAS_MEDIDAS = {
     "consultas": "JSONB",                 # [{sql, linhas, erro, recusada, segundos}]
 }
 _BASE = ["data_hora", "pergunta", "resposta"]
+
+
+def _agora() -> datetime.datetime:
+    """Horário de Brasília, sem fuso (a coluna data_hora é TIMESTAMP)."""
+    return datetime.datetime.now(_FUSO).replace(tzinfo=None)
 
 
 def medidas(resp, latencia_s: float, cache_app: bool = False, erro: Optional[str] = None) -> dict:
@@ -165,7 +172,7 @@ def _gravar_csv(linha: dict) -> bool:
 
 def salvar_log(pergunta: str, resposta: str, medidas: Optional[dict] = None) -> ResultadoLog:
     """Grava no PostgreSQL se configurado; se não houver configuração ou a gravação falhar, no CSV local."""
-    linha = {"data_hora": datetime.datetime.now(), "pergunta": pergunta, "resposta": resposta, **(medidas or {})}
+    linha = {"data_hora": _agora(), "pergunta": pergunta, "resposta": resposta, **(medidas or {})}
     cfg = config_postgres()
     erro = None
     if cfg:

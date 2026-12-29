@@ -1,6 +1,6 @@
 """Registro das conversas: sem banco configurado vai para o CSV; falha no banco é informada, não silenciosa."""
 import csv
-import json
+import datetime
 import os
 
 import pytest
@@ -37,6 +37,11 @@ def test_falha_no_postgres_e_informada_e_cai_no_csv(tmp_path, monkeypatch):
     assert r.erro and r.erro.startswith("OperationalError")
     assert "segredo" not in r.erro
     assert (tmp_path / "logs.csv").exists()
+
+
+def test_data_hora_e_de_brasilia_mesmo_com_servidor_em_utc():
+    utc = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    assert abs(utc - registro_logs._agora() - datetime.timedelta(hours=3)) < datetime.timedelta(minutes=1)
 
 
 def test_medidas_contam_tokens_custo_erros_e_recusas():
