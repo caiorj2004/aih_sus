@@ -23,7 +23,7 @@ import unicodedata
 
 import streamlit as st
 
-from assistente import FalhaDoAgente, Resposta, criar_llm, montar_prompt, responder
+from assistente import VERSAO_PROMPT, FalhaDoAgente, Prompt, Resposta, criar_llm, montar_prompt, responder
 from dados import consultar
 from registro_logs import destino_configurado, medidas, salvar_log
 
@@ -53,8 +53,8 @@ def _llm(provedor: str, modelo, api_key, regiao):
 
 
 @st.cache_data(show_spinner=False)
-def _prompt() -> str:
-    return montar_prompt(consultar)
+def _prompt(versao: str) -> Prompt:  # a versão na chave: trocar de prompt não reaproveita o anterior
+    return montar_prompt(consultar, versao)
 
 
 def _normalizar(t: str) -> str:
@@ -64,14 +64,15 @@ def _normalizar(t: str) -> str:
 
 @st.cache_data(ttl=6 * 3600, max_entries=200, show_spinner=False)
 def _resposta_em_cache(pergunta_normalizada: str, _pergunta: str, provedor: str, modelo, api_key, regiao,
-                       _execucoes: list):
+                       hash_prompt: str, _prompt_montado: Prompt, _execucoes: list):
     """Perguntas repetidas (sem histórico) não gastam a cota do provedor de novo.
 
-    Argumentos com "_" ficam fora da chave do cache: só a pergunta normalizada conta.
+    Argumentos com "_" ficam fora da chave do cache: contam a pergunta normalizada, o modelo e o
+    prompt (resposta de um prompt antigo não é reaproveitada).
     O corpo só roda quando a resposta não está no cache: `_execucoes` vazia depois da chamada = acerto.
     """
     _execucoes.append(1)
-    return responder(_pergunta, _llm(provedor, modelo, api_key, regiao), consultar, _prompt())
+    return responder(_pergunta, _llm(provedor, modelo, api_key, regiao), consultar, _prompt_montado)
 
 
 def _registrar(pergunta: str, resposta: str, m: dict) -> None:
@@ -139,18 +140,20 @@ def render_chat_page() -> None:
 
     with st.chat_message("assistant"):
         execucoes, inicio = [], time.perf_counter()
+        prompt = _prompt(VERSAO_PROMPT)
         try:
             with st.spinner("Consultando os dados..."):
                 args = (cfg["provedor"], cfg["modelo"], cfg["api_key"], cfg["regiao"])
                 if historico:
-                    resp = responder(pergunta, _llm(*args), consultar, _prompt(), historico)
+                    resp = responder(pergunta, _llm(*args), consultar, prompt, historico)
                 else:
-                    resp = _resposta_em_cache(_normalizar(pergunta), pergunta, *args, _execucoes=execucoes)
+                    resp = _resposta_em_cache(_normalizar(pergunta), pergunta, *args, prompt.hash, prompt, execucoes)
         except Exception as falha:
             if isinstance(falha, FalhaDoAgente):
                 exc, parcial = falha.causa, falha.parcial
             else:  # falhou antes do agente (ex.: configuração do modelo)
-                exc, parcial = falha, Resposta(texto="", modelo=cfg["modelo"] or "")
+                exc, parcial = falha, Resposta(texto="", modelo=cfg["modelo"] or "",
+                                                versao_prompt=prompt.versao, hash_prompt=prompt.hash)
             nome = type(exc).__name__
             if "RateLimit" in nome or "429" in str(exc):
                 aviso = "A cota gratuita do modelo foi atingida no momento. Tente de novo em alguns minutos."

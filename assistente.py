@@ -18,12 +18,14 @@ import time
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, List, Optional
 
 import pandas as pd
 from langchain_core.callbacks import BaseCallbackHandler
 
-VERSAO_PROMPT = "v1"      # mude ao alterar o texto de montar_prompt
+PASTA_PROMPTS = Path(__file__).parent / "prompts"
+VERSAO_PROMPT = "v1"      # versão em uso: prompts/sistema-<versão>.md (como criar outra: prompts/README.md)
 MAX_LINHAS = 200          # linhas devolvidas ao modelo por consulta
 MAX_CARACTERES = 6000     # tamanho máximo do resultado enviado ao modelo
 MAX_PASSOS = 12           # limite de passos do agente (cada consulta = 2 passos)
@@ -72,8 +74,8 @@ class Resposta:
     segundos: float = 0.0
     modelo: str = ""
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
-    versao_prompt: str = VERSAO_PROMPT
-    hash_prompt: str = ""      # muda também quando mudam os dados (períodos, colunas) dentro do prompt
+    versao_prompt: str = ""
+    hash_prompt: str = ""      # do texto montado: muda também quando mudam os dados (períodos, colunas)
     chamadas_llm: int = 0
     tokens_entrada: Optional[int] = None        # None = o provedor não informou
     tokens_saida: Optional[int] = None          # inclui os tokens de raciocínio
@@ -108,7 +110,24 @@ def _sem_acento(t: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", t) if unicodedata.category(c) != "Mn")
 
 
-def montar_prompt(consultar: Callable[[str], pd.DataFrame]) -> str:
+@dataclass(frozen=True)
+class Prompt:
+    """Texto pronto para o modelo e a versão do arquivo de onde ele veio."""
+    texto: str
+    versao: str
+
+    @property
+    def hash(self) -> str:
+        return hashlib.sha256(self.texto.encode()).hexdigest()[:12]
+
+    @classmethod
+    def montar(cls, versao: str, **valores: str) -> "Prompt":
+        """Preenche os campos {{nome}} de prompts/sistema-<versão>.md; campo sem valor é erro."""
+        modelo = (PASTA_PROMPTS / f"sistema-{versao}.md").read_text(encoding="utf-8")
+        return cls(re.sub(r"\{\{(\w+)\}\}", lambda m: valores[m.group(1)], modelo), versao)
+
+
+def montar_prompt(consultar: Callable[[str], pd.DataFrame], versao: str = VERSAO_PROMPT) -> Prompt:
     """Prompt de sistema com o esquema real e o dicionário de procedimentos (evita consultas exploratórias)."""
     qtd = [c for c in consultar("DESCRIBE aih_qtd")["column_name"] if c.startswith("qtd_")]
     vl = [c for c in consultar("DESCRIBE aih_vl")["column_name"] if c.startswith("vl_")]
@@ -125,33 +144,8 @@ def montar_prompt(consultar: Callable[[str], pd.DataFrame]) -> str:
     linhas_periodo = [f"- {a}: {len(m)} mês(es) ({', '.join(sorted(m, key=lambda x: ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'].index(x)))})"
                       for a, m in periodos.itertuples(index=False)]
 
-    return f"""Você é um analista de dados do SUS. Responde perguntas sobre procedimentos hospitalares
-do SIH/SUS (DATASUS) consultando um banco DuckDB com a ferramenta `consultar_sql`.
-
-TABELAS (SQL no dialeto DuckDB):
-- aih_qtd: quantidade aprovada de procedimentos. Colunas: ano (texto, ex. '2025'), mes (texto: 'Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'),
-  cod_municipio (texto, 6 dígitos), municipio (nome em maiúsculas), total (soma de todos os grupos) e uma coluna qtd_XXXX por grupo de procedimento.
-- aih_vl: valor aprovado em reais. Mesmas chaves (ano, mes, cod_municipio, municipio), total e uma coluna vl_XXXX por grupo.
-- municipios: cod_municipio (junta com as tabelas acima), municipio_nome (com acentos), uf_sigla (ex. 'DF'), uf_nome, regiao_nome, capital (boolean).
-Uma linha = um município em um mês. Para UF ou região, faça JOIN com municipios por cod_municipio.
-
-PERÍODOS DISPONÍVEIS:
-{chr(10).join(linhas_periodo)}
-Anos com menos de 12 meses estão incompletos: avise isso ao comparar anos.
-
-GRUPOS DE PROCEDIMENTO (sufixo XXXX das colunas qtd_XXXX / vl_XXXX):
-{chr(10).join(linhas_dic)}
-
-REGRAS:
-1. Pergunta geral ("total", "quanto foi gasto", sem citar procedimento): use a coluna total.
-2. Pergunta sobre um tipo de procedimento: escolha o(s) grupo(s) da lista acima e use qtd_XXXX ou vl_XXXX.
-   Se a pergunta for vaga (ex. "problemas do coração"), diga quais grupos você usou e por quê.
-3. Brasília é o único município do Distrito Federal (uf_sigla = 'DF').
-4. Nunca invente números: todo número da resposta deve vir de uma consulta. Se uma consulta der erro, corrija e tente de novo.
-5. Some no SQL (SUM, GROUP BY) em vez de trazer linhas soltas; resultados são limitados a {MAX_LINHAS} linhas.
-6. Responda em português do Brasil, com números no formato brasileiro (1.234.567,89 e R$ para valores),
-   dizendo o período e o recorte geográfico considerados. Os dados são de procedimentos aprovados, não de pessoas.
-"""
+    return Prompt.montar(versao, periodos="\n".join(linhas_periodo), grupos="\n".join(linhas_dic),
+                         max_linhas=str(MAX_LINHAS))
 
 
 def criar_ferramenta(consultar: Callable[[str], pd.DataFrame], registro: List[RegistroConsulta]):
@@ -197,15 +191,15 @@ def criar_llm(config: dict):
     raise ValueError(f"Provedor desconhecido: {provedor}")
 
 
-def responder(pergunta: str, llm, consultar: Callable[[str], pd.DataFrame], prompt: str,
+def responder(pergunta: str, llm, consultar: Callable[[str], pd.DataFrame], prompt: Prompt,
               historico: Optional[list] = None) -> Resposta:
     """Responde à pergunta. Se o agente falhar, levanta FalhaDoAgente com as medidas até a falha."""
     from langchain.agents import create_agent
 
-    resp = Resposta(texto="", hash_prompt=hashlib.sha256(prompt.encode()).hexdigest()[:12],
+    resp = Resposta(texto="", versao_prompt=prompt.versao, hash_prompt=prompt.hash,
                     modelo=getattr(llm, "model_name", None) or getattr(llm, "model", None)
                     or getattr(llm, "model_id", ""))
-    agente = create_agent(llm, tools=[criar_ferramenta(consultar, resp.consultas)], system_prompt=prompt)
+    agente = create_agent(llm, tools=[criar_ferramenta(consultar, resp.consultas)], system_prompt=prompt.texto)
     mensagens = list(historico or []) + [{"role": "user", "content": pergunta}]
     inicio = time.perf_counter()
     try:
