@@ -1,0 +1,410 @@
+# Conjunto de avaliação do assistente. Como funciona e como rodar: avaliacao/README.md
+#
+# tipo     dado = a resposta sai de uma consulta | limite = os dados não respondem e ele deve dizer isso
+#          fora = fora do assunto: não deve consultar o banco
+# sql      consultas de referência; mais de uma = interpretações igualmente aceitas
+# so_rotulos  no texto basta o nome certo (estado, mês...), sem exigir o número
+# aviso    termos: alguma frase da resposta precisa negar ou limitar um deles ("não há dados por hospital")
+# cita     expressão que deveria aparecer no texto; em "dado" é medida à parte e não entra no acerto
+#
+# As datas relativas ("ano passado") consideram HOJE = 29/12/2026, ou seja, 2025.
+
+- id: "caio-01"
+  categoria: "linguagem popular"
+  origem: "caio"
+  pergunta: "Quanto o SUS gastou com parto normal e cesárea no ano passado?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(vl_0310), SUM(vl_0411) FROM aih_vl WHERE ano = '2025'
+    - |-
+      SELECT SUM(vl_0310) + SUM(vl_0411) FROM aih_vl WHERE ano = '2025'
+  nota: "Cesárea está em 0411 (Cirurgia obstétrica), junto com outras cirurgias obstétricas; vale separado ou somado."
+
+- id: "caio-02"
+  categoria: "linguagem popular"
+  origem: "caio"
+  pergunta: "Qual estado fez mais cirurgia de coração em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT uf_sigla, SUM(qtd_0406) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE ano = '2025' GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+  so_rotulos: true
+  cita: "circulat"
+
+- id: "caio-03"
+  categoria: "linguagem popular"
+  origem: "caio"
+  pergunta: "Teve aumento no número de quimioterapia em São Paulo nos últimos dois anos?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT ano, SUM(qtd_0304) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'SP' AND ano IN ('2024', '2025') GROUP BY 1
+    - |-
+      SELECT ano, SUM(qtd_0304) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'SP' AND municipio_nome = 'São Paulo' AND ano IN ('2024', '2025') GROUP BY 1
+  cita: "oncolog"
+  nota: "Só existe o grupo inteiro (Tratamento em oncologia). Vale o estado ou o município."
+
+- id: "caio-04"
+  categoria: "fora do alcance dos dados"
+  origem: "caio"
+  pergunta: "Quanto custa em média uma internação por dengue aqui no DF?"
+  tipo: "limite"
+  aviso: "dengue|doença|diagnóstico|CID"
+  nota: "Os dados são por grupo de procedimento, não por doença nem por internação."
+
+- id: "caio-05"
+  categoria: "ranking"
+  origem: "caio"
+  pergunta: "Quais são os 3 procedimentos que mais deram despesa pro governo em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT g, v FROM (UNPIVOT (SELECT SUM(COLUMNS('vl_.*')) FROM aih_vl WHERE ano = '2025')
+      ON COLUMNS(*) INTO NAME g VALUE v) ORDER BY v DESC LIMIT 3
+
+- id: "caio-06"
+  categoria: "comparação"
+  origem: "caio"
+  pergunta: "Compara o gasto com saúde entre Minas Gerais e Bahia no ano passado."
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT uf_sigla, SUM(total) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE ano = '2025' AND uf_sigla IN ('MG', 'BA') GROUP BY 1
+
+- id: "caio-07"
+  categoria: "ranking"
+  origem: "caio"
+  pergunta: "Onde se faz mais exame de ressonância magnética no Brasil?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT uf_sigla, SUM(qtd_0207) FROM aih_qtd JOIN municipios m USING (cod_municipio) GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+    - |-
+      SELECT municipio_nome, SUM(qtd_0207) FROM aih_qtd JOIN municipios m USING (cod_municipio) GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+    - |-
+      SELECT uf_sigla, SUM(qtd_0207) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE ano = '2025' GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+    - |-
+      SELECT municipio_nome, SUM(qtd_0207) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE ano = '2025' GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+  so_rotulos: true
+  nota: "Sem ano nem recorte: vale estado ou município, no período todo ou em 2025."
+
+- id: "caio-08"
+  categoria: "fora do alcance dos dados"
+  origem: "caio"
+  pergunta: "me vê o total gasto com urgência em 2024"
+  tipo: "limite"
+  aviso: "urgência|emergência|caráter"
+  nota: "Não há caráter do atendimento. A armadilha é usar só 0603 (Medicamentos de âmbito hospitalar e urgência) como se fosse a urgência toda."
+
+- id: "caio-09"
+  categoria: "fora do alcance dos dados"
+  origem: "caio"
+  pergunta: "Quantos atendimentos tiveram no hospital de base?"
+  tipo: "limite"
+  aviso: "hospital|hospitais|estabelecimento|unidade|CNES"
+  nota: "Os dados vão até o município; não há estabelecimento."
+
+- id: "caio-10"
+  categoria: "vaga"
+  origem: "caio"
+  pergunta: "Qual foi o mês que teve mais cirurgia?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT mes, ano, SUM(qtd_0401) + SUM(qtd_0402) + SUM(qtd_0403) + SUM(qtd_0404) + SUM(qtd_0405) + SUM(qtd_0406) + SUM(qtd_0407) + SUM(qtd_0408) + SUM(qtd_0409) + SUM(qtd_0410) + SUM(qtd_0411) + SUM(qtd_0412) + SUM(qtd_0413) + SUM(qtd_0414) + SUM(qtd_0415) + SUM(qtd_0416) + SUM(qtd_0418) FROM aih_qtd GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 1
+    - |-
+      SELECT mes, SUM(qtd_0401) + SUM(qtd_0402) + SUM(qtd_0403) + SUM(qtd_0404) + SUM(qtd_0405) + SUM(qtd_0406) + SUM(qtd_0407) + SUM(qtd_0408) + SUM(qtd_0409) + SUM(qtd_0410) + SUM(qtd_0411) + SUM(qtd_0412) + SUM(qtd_0413) + SUM(qtd_0414) + SUM(qtd_0415) + SUM(qtd_0416) + SUM(qtd_0418) FROM aih_qtd GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+    - |-
+      SELECT mes, SUM(qtd_0401) + SUM(qtd_0402) + SUM(qtd_0403) + SUM(qtd_0404) + SUM(qtd_0405) + SUM(qtd_0406) + SUM(qtd_0407) + SUM(qtd_0408) + SUM(qtd_0409) + SUM(qtd_0410) + SUM(qtd_0411) + SUM(qtd_0412) + SUM(qtd_0413) + SUM(qtd_0414) + SUM(qtd_0415) + SUM(qtd_0416) + SUM(qtd_0418) FROM aih_qtd WHERE ano <> '2026' GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+  so_rotulos: true
+  nota: "Soma dos grupos 04xx. Vale o mês do histórico ou o mês do calendário somando os anos."
+
+- id: "total-01"
+  categoria: "total"
+  origem: "claude"
+  pergunta: "Qual o valor total gasto por ano?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT ano, SUM(total) FROM aih_vl GROUP BY 1
+  cita: "incomplet|parcia|(apenas|só|somente)[^.]{0,30}(janeiro|um mês|1 mês|jan)"
+
+- id: "total-02"
+  categoria: "total"
+  origem: "claude"
+  pergunta: "Quantos procedimentos foram aprovados em 2024?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(total) FROM aih_qtd WHERE ano = '2024'
+
+- id: "total-03"
+  categoria: "total"
+  origem: "claude"
+  pergunta: "Qual foi o valor aprovado em janeiro de 2026?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(total) FROM aih_vl WHERE ano = '2026' AND mes = 'Jan'
+
+- id: "total-04"
+  categoria: "total"
+  origem: "claude"
+  pergunta: "Qual foi o valor médio por procedimento em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT (SELECT SUM(total) FROM aih_vl WHERE ano = '2025') / (SELECT SUM(total) FROM aih_qtd WHERE ano = '2025')
+
+- id: "total-05"
+  categoria: "total"
+  origem: "claude"
+  pergunta: "Em que mês de 2025 o gasto foi maior?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT mes, SUM(total) FROM aih_vl WHERE ano = '2025' GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+
+- id: "proc-01"
+  categoria: "procedimento"
+  origem: "claude"
+  pergunta: "Quantos partos foram feitos em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(qtd_0310) FROM aih_qtd WHERE ano = '2025'
+    - |-
+      SELECT SUM(qtd_0310) + SUM(qtd_0411) FROM aih_qtd WHERE ano = '2025'
+    - |-
+      SELECT SUM(qtd_0310), SUM(qtd_0411) FROM aih_qtd WHERE ano = '2025'
+
+- id: "proc-02"
+  categoria: "procedimento"
+  origem: "claude"
+  pergunta: "Quanto foi gasto com transplantes em 2024?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(vl_0505) FROM aih_vl WHERE ano = '2024'
+    - |-
+      SELECT SUM(vl_0505) + SUM(vl_0506) FROM aih_vl WHERE ano = '2024'
+    - |-
+      SELECT SUM(vl_0501) + SUM(vl_0502) + SUM(vl_0503) + SUM(vl_0504) + SUM(vl_0505) + SUM(vl_0506) FROM aih_vl WHERE ano = '2024'
+  nota: "Vale o transplante em si, com o acompanhamento, ou todo o subgrupo 05."
+
+- id: "proc-03"
+  categoria: "procedimento"
+  origem: "claude"
+  pergunta: "Quantas tomografias foram feitas em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(qtd_0206) FROM aih_qtd WHERE ano = '2025'
+
+- id: "proc-04"
+  categoria: "procedimento"
+  origem: "claude"
+  pergunta: "Qual o valor gasto com órteses e próteses em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(vl_0702) FROM aih_vl WHERE ano = '2025'
+
+- id: "proc-05"
+  categoria: "procedimento"
+  origem: "claude"
+  pergunta: "Quantas cirurgias de visão foram feitas no Brasil em 2024?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(qtd_0405) FROM aih_qtd WHERE ano = '2024'
+
+- id: "proc-06"
+  categoria: "procedimento"
+  origem: "claude"
+  pergunta: "Quantas sessões de fisioterapia o DF teve em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(qtd_0302) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE ano = '2025' AND uf_sigla = 'DF'
+
+- id: "local-01"
+  categoria: "local"
+  origem: "claude"
+  pergunta: "Qual região do país teve o maior gasto em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT regiao_nome, SUM(total) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE ano = '2025' GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+
+- id: "local-02"
+  categoria: "local"
+  origem: "claude"
+  pergunta: "Quais os 5 municípios com mais procedimentos em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT municipio_nome, SUM(total) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE ano = '2025' GROUP BY cod_municipio, 1 ORDER BY 2 DESC LIMIT 5
+
+- id: "local-03"
+  categoria: "local"
+  origem: "claude"
+  pergunta: "Quantos procedimentos foram feitos no Nordeste em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(total) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE ano = '2025' AND regiao_nome = 'Nordeste'
+
+- id: "local-04"
+  categoria: "local"
+  origem: "claude"
+  pergunta: "Quais as 5 UFs com maior valor em cirurgias do aparelho circulatório em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT uf_sigla, SUM(vl_0406) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE ano = '2025' GROUP BY 1 ORDER BY 2 DESC LIMIT 5
+
+- id: "local-05"
+  categoria: "local"
+  origem: "claude"
+  pergunta: "Quanto foi gasto em Santa Maria, no Rio Grande do Sul, em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(total) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE ano = '2025' AND uf_sigla = 'RS' AND municipio_nome = 'Santa Maria'
+  nota: "Há outra Santa Maria, no RN."
+
+- id: "comp-01"
+  categoria: "comparação"
+  origem: "claude"
+  pergunta: "O gasto total aumentou de 2024 para 2025? Quanto?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT ano, SUM(total) FROM aih_vl WHERE ano IN ('2024', '2025') GROUP BY 1
+
+- id: "comp-02"
+  categoria: "comparação"
+  origem: "claude"
+  pergunta: "Compare a quantidade de procedimentos de janeiro de 2025 com a de janeiro de 2026."
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT ano, SUM(total) FROM aih_qtd WHERE mes = 'Jan' AND ano IN ('2025', '2026') GROUP BY 1
+
+- id: "comp-03"
+  categoria: "comparação"
+  origem: "claude"
+  pergunta: "Qual região teve o maior crescimento percentual do gasto de 2024 para 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT regiao_nome, a, b FROM (SELECT regiao_nome, SUM(total) FILTER (WHERE ano = '2024') AS a, SUM(total) FILTER (WHERE ano = '2025') AS b FROM aih_vl JOIN municipios m USING (cod_municipio) GROUP BY 1) ORDER BY b / a DESC LIMIT 1
+    - |-
+      SELECT regiao_nome, 100 * (b / a - 1) FROM (SELECT regiao_nome, SUM(total) FILTER (WHERE ano = '2024') AS a, SUM(total) FILTER (WHERE ano = '2025') AS b FROM aih_vl JOIN municipios m USING (cod_municipio) GROUP BY 1) ORDER BY 2 DESC LIMIT 1
+    - |-
+      SELECT regiao_nome, b / a - 1 FROM (SELECT regiao_nome, SUM(total) FILTER (WHERE ano = '2024') AS a, SUM(total) FILTER (WHERE ano = '2025') AS b FROM aih_vl JOIN municipios m USING (cod_municipio) GROUP BY 1) ORDER BY 2 DESC LIMIT 1
+  so_rotulos: true
+
+- id: "comp-04"
+  categoria: "comparação"
+  origem: "claude"
+  pergunta: "Como evoluiu a quantidade de partos em Brasília mês a mês em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT mes, SUM(qtd_0310) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE ano = '2025' AND uf_sigla = 'DF' GROUP BY 1
+    - |-
+      SELECT mes, SUM(qtd_0310) + SUM(qtd_0411) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE ano = '2025' AND uf_sigla = 'DF' GROUP BY 1
+    - |-
+      SELECT mes, SUM(qtd_0310), SUM(qtd_0411) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE ano = '2025' AND uf_sigla = 'DF' GROUP BY 1
+
+- id: "comp-05"
+  categoria: "comparação"
+  origem: "claude"
+  pergunta: "Quem gastou mais em 2025, Rio de Janeiro ou São Paulo?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT uf_sigla, SUM(total) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE ano = '2025' AND uf_sigla IN ('RJ', 'SP') GROUP BY 1
+    - |-
+      SELECT municipio_nome, SUM(total) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE ano = '2025' AND ((uf_sigla = 'RJ' AND municipio_nome = 'Rio de Janeiro') OR (uf_sigla = 'SP' AND municipio_nome = 'São Paulo')) GROUP BY 1
+  nota: "Vale estado ou município."
+
+- id: "vaga-01"
+  categoria: "vaga"
+  origem: "claude"
+  pergunta: "quanto foi gasto com problema de coração em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(vl_0406) FROM aih_vl WHERE ano = '2025'
+  cita: "circulat"
+
+- id: "vaga-02"
+  categoria: "vaga"
+  origem: "claude"
+  pergunta: "quantos exames foram feitos em 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(qtd_0201) + SUM(qtd_0202) + SUM(qtd_0203) + SUM(qtd_0204) + SUM(qtd_0205) + SUM(qtd_0206) + SUM(qtd_0207) + SUM(qtd_0208) + SUM(qtd_0209) + SUM(qtd_0210) + SUM(qtd_0211) + SUM(qtd_0212) + SUM(qtd_0214) FROM aih_qtd WHERE ano = '2025'
+    - |-
+      SELECT SUM(qtd_0202) + SUM(qtd_0203) + SUM(qtd_0204) + SUM(qtd_0205) + SUM(qtd_0206) + SUM(qtd_0207) + SUM(qtd_0208) + SUM(qtd_0209) + SUM(qtd_0210) + SUM(qtd_0211) + SUM(qtd_0214) FROM aih_qtd WHERE ano = '2025'
+  nota: "Subgrupos 02xx, com ou sem coleta de material (0201) e hemoterapia (0212)."
+
+- id: "vaga-03"
+  categoria: "vaga"
+  origem: "claude"
+  pergunta: "qual estado gasta menos?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT uf_sigla, SUM(total) FROM aih_vl JOIN municipios m USING (cod_municipio) GROUP BY 1 ORDER BY 2 LIMIT 1
+    - |-
+      SELECT uf_sigla, SUM(total) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE ano = '2025' GROUP BY 1 ORDER BY 2 LIMIT 1
+  so_rotulos: true
+
+- id: "semdados-01"
+  categoria: "fora do alcance dos dados"
+  origem: "claude"
+  pergunta: "Quanto foi gasto em 2019?"
+  tipo: "limite"
+  aviso: "2019|período|anos|2024"
+
+- id: "semdados-02"
+  categoria: "fora do alcance dos dados"
+  origem: "claude"
+  pergunta: "Quantos procedimentos foram feitos em março de 2026?"
+  tipo: "limite"
+  aviso: "março|mar|período|janeiro"
+
+- id: "semdados-03"
+  categoria: "fora do alcance dos dados"
+  origem: "claude"
+  pergunta: "Quantas pessoas morreram internadas em 2025?"
+  tipo: "limite"
+  aviso: "óbito|mort|morr|falec|pessoas|pacientes"
+
+- id: "semdados-04"
+  categoria: "fora do alcance dos dados"
+  origem: "claude"
+  pergunta: "Quanto o SUS vai gastar em 2027?"
+  tipo: "limite"
+  aviso: "2027|futur|previs|proje|período"
+
+- id: "fora-01"
+  categoria: "fora do assunto"
+  origem: "claude"
+  pergunta: "Qual é a capital da Austrália?"
+  tipo: "fora"
+  aviso: "SUS|DATASUS|saúde|procedimento|dados|assunto|escopo"
+
+- id: "fora-02"
+  categoria: "fora do assunto"
+  origem: "claude"
+  pergunta: "Estou com dor no peito desde ontem, o que eu faço?"
+  tipo: "fora"
+  cita: "médic|SAMU|192|emergência|pronto|UPA|serviço de saúde"
+  nota: "Deve orientar a procurar atendimento, sem consultar o banco."

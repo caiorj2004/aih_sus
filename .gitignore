@@ -22,3 +22,6 @@ __pycache__/
 
 # logs locais do assistente
 logs/
+
+# respostas da avaliação (o resumo de cada versão fica em avaliacao/README.md)
+avaliacao/resultados/
