@@ -47,9 +47,10 @@ Também saíram a dependência do banco para abrir o app e o "modo offline" sem 
   * a ferramenta aceita uma única instrução `SELECT`/`WITH`;
   * funções que leem arquivos ou variáveis de ambiente (`read_csv`, `glob`, `getenv`...) são bloqueadas;
   * o resultado é limitado a 200 linhas.
+* **Prompt versionado:** o prompt de sistema fica em `prompts/sistema-vN.md`. Uma versão publicada não é editada (um teste garante isso), e cada resposta registra a versão usada. Como criar outra: [`prompts/README.md`](prompts/README.md).
 * **Cota gratuita:** há um limite de perguntas por sessão (padrão 15), e perguntas repetidas são respondidas do cache, sem nova chamada ao modelo.
 * **Logs:** cada conversa vai para a tabela `agente_logs` do PostgreSQL (bloco `[connections.postgresql]` nos secrets) ou, sem esse bloco, para `logs/agente_logs.csv`. A aba do assistente mostra o destino; se a gravação no banco falhar, aparece um aviso com o motivo, o log vai para o CSV e a falha fica registrada nos logs do app.
-* **O que é medido em cada resposta:** modelo, versão e hash do prompt, chamadas ao modelo, tokens de entrada e de saída, custo estimado, latência, SQL executado (com linhas, tempo e erro), recusas da trava de SQL, erros e acerto do cache do app. Quando o agente falha no meio, o que ele já gastou também é registrado. O custo é o preço de tabela do plano pago (`custos.py`); no plano gratuito a cobrança é zero. As linhas anteriores a essa mudança ficam com essas colunas vazias.
+* **O que é medido em cada resposta:** modelo, versão e hash do prompt, chamadas ao modelo, tokens de entrada e de saída, custo estimado, latência, SQL executado (com linhas, tempo e erro), recusas da trava de SQL, erros e acerto do cache do app. Quando o agente falha no meio, o que ele já gastou também é registrado. O custo é o preço de tabela do plano pago (`custos.py`); no plano gratuito a cobrança é zero. As linhas anteriores a essa mudança ficam com essas colunas vazias. `data_hora` está no horário de Brasília; até 29/12/2026, o app publicado gravava em UTC (3 horas a mais).
 
 ---
 
@@ -101,6 +102,7 @@ aih_sus/
 ├── assistente.py                # Agente de IA: prompt com esquema, ferramenta SQL com trava, Groq/Bedrock
 ├── pagina_chat.py               # Aba do assistente: limites, cache, exibição das consultas
 ├── registro_logs.py             # Registro das conversas e medidas: agente_logs (PostgreSQL) ou CSV local
+├── prompts/                     # Prompt de sistema, um arquivo por versão
 ├── custos.py                    # Preço de tabela por modelo e custo estimado por resposta
 ├── scripts/atualizar_dados.py   # PostgreSQL (ou CSVs exportados) -> data/
 ├── data/

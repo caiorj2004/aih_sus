@@ -8,3 +8,4 @@ psycopg2-binary>=2.9   # opcional: logs do assistente na tabela agente_logs e sc
 langchain>=1.0
 langchain-groq>=0.3
 langchain-aws>=0.2     # opcional: LLM_PROVIDER = "bedrock"
+tzdata                 # fusos horários no Windows (data_hora dos logs)

@@ -3,6 +3,7 @@ from langchain_core.messages import AIMessage
 from streamlit.testing.v1 import AppTest
 from test_assistente import _chamada, _ModeloFalso
 
+import assistente
 import pagina_chat
 import registro_logs
 
@@ -39,6 +40,16 @@ def test_pergunta_repetida_e_registrada_como_acerto_de_cache(monkeypatch):
     assert primeira["cache_app"] is False and primeira["tokens_entrada"] == 300 and primeira["n_consultas"] == 1
     assert repetida["cache_app"] is True and repetida["tokens_entrada"] == 0 and texto == "Fim."
     assert repetida["resposta_id"] == primeira["resposta_id"]
+
+
+def test_mudar_o_prompt_nao_reaproveita_resposta_do_prompt_antigo(monkeypatch):
+    registros = _preparar(monkeypatch, [AIMessage(content="Fim.")])
+    _perguntar("Valor total por ano?")
+    novo = assistente.Prompt("outro texto", "v2")
+    monkeypatch.setattr(pagina_chat, "_prompt", lambda versao: novo)
+    _perguntar("Valor total por ano?")
+    assert [r[2]["cache_app"] for r in registros] == [False, False]
+    assert [r[2]["versao_prompt"] for r in registros] == [assistente.VERSAO_PROMPT, "v2"]
 
 
 def test_erro_do_modelo_e_registrado_com_medidas_e_aviso_de_cota(monkeypatch):
