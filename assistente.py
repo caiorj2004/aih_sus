@@ -12,14 +12,18 @@ Agente de IA (text-to-SQL) sobre os dados do dashboard, independente do Streamli
 - Segurança: banco DuckDB aberto em modo somente leitura + validação do SQL (uma única
   instrução SELECT/WITH, sem funções que leem arquivos) + LIMIT automático.
 """
+import hashlib
 import re
 import time
 import unicodedata
+import uuid
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional
 
 import pandas as pd
+from langchain_core.callbacks import BaseCallbackHandler
 
+VERSAO_PROMPT = "v1"      # mude ao alterar o texto de montar_prompt
 MAX_LINHAS = 200          # linhas devolvidas ao modelo por consulta
 MAX_CARACTERES = 6000     # tamanho máximo do resultado enviado ao modelo
 MAX_PASSOS = 12           # limite de passos do agente (cada consulta = 2 passos)
@@ -57,6 +61,8 @@ class RegistroConsulta:
     sql: str
     linhas: Optional[int] = None
     erro: Optional[str] = None
+    recusada: bool = False     # barrada pela trava (validar_sql), sem chegar ao banco
+    segundos: float = 0.0
 
 
 @dataclass
@@ -65,6 +71,37 @@ class Resposta:
     consultas: List[RegistroConsulta] = field(default_factory=list)
     segundos: float = 0.0
     modelo: str = ""
+    id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    versao_prompt: str = VERSAO_PROMPT
+    hash_prompt: str = ""      # muda também quando mudam os dados (períodos, colunas) dentro do prompt
+    chamadas_llm: int = 0
+    tokens_entrada: Optional[int] = None        # None = o provedor não informou
+    tokens_saida: Optional[int] = None          # inclui os tokens de raciocínio
+    tokens_entrada_cache: int = 0               # parte da entrada que o provedor leu do cache dele
+
+
+class FalhaDoAgente(Exception):
+    """O agente parou com erro. Guarda o que foi medido até ali; o erro original está em `causa`."""
+
+    def __init__(self, causa: Exception, parcial: Resposta):
+        super().__init__(f"{type(causa).__name__}: {causa}")
+        self.causa = causa
+        self.parcial = parcial
+
+
+class _Medidor(BaseCallbackHandler):
+    """Soma os tokens de cada chamada ao modelo na Resposta, inclusive quando o agente falha no meio."""
+
+    def __init__(self, resposta: Resposta):
+        self.r = resposta
+
+    def on_llm_end(self, response, **kwargs) -> None:
+        self.r.chamadas_llm += 1
+        uso = getattr(response.generations[0][0].message, "usage_metadata", None)
+        if uso:
+            self.r.tokens_entrada = (self.r.tokens_entrada or 0) + uso["input_tokens"]
+            self.r.tokens_saida = (self.r.tokens_saida or 0) + uso["output_tokens"]
+            self.r.tokens_entrada_cache += (uso.get("input_token_details") or {}).get("cache_read") or 0
 
 
 def _sem_acento(t: str) -> str:
@@ -126,12 +163,16 @@ def criar_ferramenta(consultar: Callable[[str], pd.DataFrame], registro: List[Re
         aih_vl e municipios e devolve o resultado em CSV (no máximo 200 linhas)."""
         item = RegistroConsulta(sql=sql)
         registro.append(item)
+        inicio = time.perf_counter()
         try:
             limpo = validar_sql(sql)
             df = consultar(f"SELECT * FROM ({limpo}) AS consulta LIMIT {MAX_LINHAS + 1}")
         except Exception as exc:  # o erro volta para o modelo corrigir a consulta
             item.erro = f"{type(exc).__name__}: {exc}"[:500]
+            item.recusada = isinstance(exc, SQLRecusado)
             return f"ERRO: {item.erro}"
+        finally:
+            item.segundos = time.perf_counter() - inicio
         item.linhas = min(len(df), MAX_LINHAS)
         aviso = f"\n(resultado cortado em {MAX_LINHAS} linhas; agregue mais)" if len(df) > MAX_LINHAS else ""
         csv = df.head(MAX_LINHAS).to_csv(index=False)
@@ -158,15 +199,24 @@ def criar_llm(config: dict):
 
 def responder(pergunta: str, llm, consultar: Callable[[str], pd.DataFrame], prompt: str,
               historico: Optional[list] = None) -> Resposta:
+    """Responde à pergunta. Se o agente falhar, levanta FalhaDoAgente com as medidas até a falha."""
     from langchain.agents import create_agent
 
-    registro: List[RegistroConsulta] = []
-    agente = create_agent(llm, tools=[criar_ferramenta(consultar, registro)], system_prompt=prompt)
+    resp = Resposta(texto="", hash_prompt=hashlib.sha256(prompt.encode()).hexdigest()[:12],
+                    modelo=getattr(llm, "model_name", None) or getattr(llm, "model", None)
+                    or getattr(llm, "model_id", ""))
+    agente = create_agent(llm, tools=[criar_ferramenta(consultar, resp.consultas)], system_prompt=prompt)
     mensagens = list(historico or []) + [{"role": "user", "content": pergunta}]
-    inicio = time.time()
-    saida = agente.invoke({"messages": mensagens}, config={"recursion_limit": MAX_PASSOS})
+    inicio = time.perf_counter()
+    try:
+        saida = agente.invoke({"messages": mensagens},
+                              config={"recursion_limit": MAX_PASSOS, "callbacks": [_Medidor(resp)]})
+    except Exception as exc:
+        raise FalhaDoAgente(exc, resp) from exc
+    finally:
+        resp.segundos = time.perf_counter() - inicio
     texto = saida["messages"][-1].content
     if isinstance(texto, list):  # alguns provedores devolvem blocos de conteúdo
         texto = "".join(b.get("text", "") for b in texto if isinstance(b, dict))
-    return Resposta(texto=texto.strip(), consultas=registro, segundos=time.time() - inicio,
-                    modelo=getattr(llm, "model_name", None) or getattr(llm, "model", None) or getattr(llm, "model_id", ""))
+    resp.texto = texto.strip()
+    return resp

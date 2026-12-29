@@ -14,6 +14,13 @@ jobs:
       matrix:
         # 3.14 é a versão que o Streamlit Community Cloud usa hoje (log do deploy)
         python-version: ["3.12", "3.14"]
+    services:
+      postgres:   # descartável: testa a migração da agente_logs
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: teste
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,8 +28,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - run: pip install -r requirements.txt pytest
-      - name: Testes (dados, trava de SQL e agente com modelo falso)
+      - name: Testes (dados, trava de SQL, agente com modelo falso e logs)
         run: pytest -q
+        env:
+          TEST_POSTGRES_URL: postgresql+psycopg2://postgres:teste@localhost:5432/postgres
       - name: Dashboard sobe sem erros (Streamlit AppTest)
         run: |
           python - <<'PY'
