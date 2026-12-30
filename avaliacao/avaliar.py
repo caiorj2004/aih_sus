@@ -72,6 +72,7 @@ def executar(caso: dict, llm, prompt) -> tuple:
             if espera is not None:
                 chamadas += resp.chamadas_llm
                 if espera == 0:
+                    print(f"   {str(f.causa)[:400]}")  # diz qual limite acabou (chamadas ou tokens)
                     return None, chamadas
                 print(f"   limite por minuto; esperando {espera:.0f}s", flush=True)
                 time.sleep(espera)
