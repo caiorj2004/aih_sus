@@ -62,8 +62,7 @@ class Corretor:
     @staticmethod
     def numeros(texto: str) -> list:
         """[(valor, tolerância)] dos números do texto; a tolerância é uma unidade da última casa escrita."""
-        t = re.sub(r"(?<=\d)[\u00a0\u202f\u2009](?=\d{3}(?!\d))", ".", texto)  # espaço fino como milhar
-        t = re.sub(r"[\u00a0\u202f\u2009]", " ", t).replace("*", "")
+        t = texto.replace("*", "")
         achados = []
         for m in _NUMERO.finditer(t):
             bruto, escala = m.group(1), _ESCALA.get((m.group(2) or "").lower(), 1)
@@ -100,6 +99,8 @@ class Corretor:
                         numeros.append(float(v))
                     else:
                         rotulos.append(str(v))
+                        if str(v).isdigit():  # código do município, por exemplo
+                            numeros.append(float(v))
             rotulos += re.findall(r"(?:qtd|vl)_\d{4}", sql)
         return numeros, rotulos
 
@@ -107,6 +108,8 @@ class Corretor:
         return [list(x) for x in self.consultar(sql).itertuples(index=False)]
 
     def corrigir(self, caso: dict, texto: str, consultas: list) -> dict:
+        texto = re.sub(r"(?<=\d)[\u00a0\u202f\u2009](?=\d{3}(?!\d))", ".", texto)  # espaço fino como milhar
+        texto = re.sub(r"[\u00a0\u202f\u2009]", " ", texto).replace("\u2011", "-")   # "São Paulo" com espaço fixo
         r = {"acerto": False, "sql_ok": None, "texto_ok": None, "aviso_ok": None, "cita_ok": None, "sem_fonte": []}
         if caso.get("cita"):
             r["cita_ok"] = bool(re.search(caso["cita"], texto, re.I))
@@ -156,7 +159,7 @@ class Corretor:
         for a, tol in no_texto:
             pequeno_ou_ano = a == int(a) and (a <= 31 or 2000 <= a <= 2100)
             codigo = f"{int(a):04d}" in self.grupo and tol == 1
-            if pequeno_ou_ano or codigo or a in da_pergunta:
+            if pequeno_ou_ano or codigo or a == 100 or a in da_pergunta:
                 continue
             if not any(abs(abs(d) - a) <= tol + 1e-9 * abs(d) for d in derivados if not pd.isna(d)):
                 fora.append(a)

@@ -114,11 +114,9 @@
     - |-
       SELECT mes, ano, SUM(qtd_0401) + SUM(qtd_0402) + SUM(qtd_0403) + SUM(qtd_0404) + SUM(qtd_0405) + SUM(qtd_0406) + SUM(qtd_0407) + SUM(qtd_0408) + SUM(qtd_0409) + SUM(qtd_0410) + SUM(qtd_0411) + SUM(qtd_0412) + SUM(qtd_0413) + SUM(qtd_0414) + SUM(qtd_0415) + SUM(qtd_0416) + SUM(qtd_0418) FROM aih_qtd GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 1
     - |-
-      SELECT mes, SUM(qtd_0401) + SUM(qtd_0402) + SUM(qtd_0403) + SUM(qtd_0404) + SUM(qtd_0405) + SUM(qtd_0406) + SUM(qtd_0407) + SUM(qtd_0408) + SUM(qtd_0409) + SUM(qtd_0410) + SUM(qtd_0411) + SUM(qtd_0412) + SUM(qtd_0413) + SUM(qtd_0414) + SUM(qtd_0415) + SUM(qtd_0416) + SUM(qtd_0418) FROM aih_qtd GROUP BY 1 ORDER BY 2 DESC LIMIT 1
-    - |-
       SELECT mes, SUM(qtd_0401) + SUM(qtd_0402) + SUM(qtd_0403) + SUM(qtd_0404) + SUM(qtd_0405) + SUM(qtd_0406) + SUM(qtd_0407) + SUM(qtd_0408) + SUM(qtd_0409) + SUM(qtd_0410) + SUM(qtd_0411) + SUM(qtd_0412) + SUM(qtd_0413) + SUM(qtd_0414) + SUM(qtd_0415) + SUM(qtd_0416) + SUM(qtd_0418) FROM aih_qtd WHERE ano <> '2026' GROUP BY 1 ORDER BY 2 DESC LIMIT 1
   so_rotulos: true
-  nota: "Soma dos grupos 04xx. Vale o mês do histórico ou o mês do calendário somando os anos."
+  nota: "Soma dos grupos 04xx. Vale o mês do histórico ou o mês do calendário nos anos completos. Somar 2026 é erro: janeiro entraria três vezes, e os outros meses, duas."
 
 - id: "total-01"
   categoria: "total"

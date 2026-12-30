@@ -129,3 +129,21 @@ def test_para_no_teto_retoma_e_corrige_sem_gastar(tmp_path, monkeypatch, capsys)
     assert [json.loads(x)["id"] for x in linhas] == list(CASOS)[:3]
     rodar("--so-corrigir")
     assert len(perguntas) == 4
+
+
+def test_janeiro_contado_tres_vezes_e_erro(corretor):
+    """Resposta real do prompt v1: somou 2024, 2025 e 2026, e janeiro ganhou por ter um ano a mais."""
+    soma = " + ".join(f"SUM(qtd_{g})" for g in corretor.grupo if g.startswith("04") and g != "0417")
+    sql = f"SELECT mes, {soma} AS t FROM aih_qtd GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
+    nota = corretor.corrigir(CASOS["caio-10"], "Mês: **Janeiro**. Total: **3.301.384** procedimentos", _consulta(sql))
+    assert not nota["acerto"] and not nota["texto_ok"]
+
+
+def test_espaco_fixo_no_nome_e_codigo_do_municipio(corretor):
+    """Resposta real do prompt v1: nomes com espaço fixo (U+00A0/U+202F) e coluna com o código IBGE."""
+    sql = ("SELECT cod_municipio, municipio, SUM(total) AS t FROM aih_qtd WHERE ano = '2025' "
+           "GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 5")
+    texto = ("| São\u202fPaulo | 355030 | 35.526.331 |\n| Rio\u00a0de\u00a0Janeiro | 330455 | 17.274.636 |\n"
+             "| Brasília | 530010 | 15.180.112 |\n| Salvador | 292740 | 13.288.237 |\n| Recife | 261160 | 12.698.003 |")
+    nota = corretor.corrigir(CASOS["local-02"], texto, _consulta(sql))
+    assert nota["acerto"] and nota["sem_fonte"] == []
