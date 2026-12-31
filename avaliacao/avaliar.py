@@ -17,6 +17,7 @@ import os
 import re
 import statistics
 import sys
+import tempfile
 import time
 import tomllib
 from collections import defaultdict
@@ -26,16 +27,28 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(RAIZ), str(RAIZ / "avaliacao")]
 
+import duckdb  # noqa: E402
 import yaml  # noqa: E402  (vem com o langchain-core)
 
 from assistente import VERSAO_PROMPT, FalhaDoAgente, criar_llm, montar_prompt, responder  # noqa: E402
 from corretor import Corretor  # noqa: E402
 from custos import custo_estimado  # noqa: E402
-from dados import consultar  # noqa: E402
+from dados import criar_views  # noqa: E402
 
 CASOS = RAIZ / "avaliacao" / "casos.yaml"
 SAIDA = RAIZ / "avaliacao" / "resultados"
 TOKENS_POR_MINUTO, CHAMADAS_POR_MINUTO = 8000, 10  # plano gratuito do Groq para o gpt-oss-120b
+
+
+# Os dados do app ganham meses novos, e o DATASUS revisa os antigos. A avaliação usa uma cópia congelada (jan/2024 a
+# jan/2026, como carregados do PostgreSQL), para as notas de versões diferentes continuarem comparáveis.
+_BANCO = duckdb.connect(str(criar_views(Path(tempfile.mkdtemp()) / "avaliacao.duckdb",
+                                        RAIZ / "avaliacao" / "dados")), read_only=True)
+
+
+def consultar(sql: str):
+    with _BANCO.cursor() as cur:
+        return cur.execute(sql).df()
 
 
 def carregar_casos() -> list:

@@ -12,8 +12,8 @@ Dashboard interativo em **Streamlit** sobre os procedimentos aprovados no **SIH/
 
 | Camada | O que faz | Tecnologia |
 |---|---|---|
-| Extração | Robô assíncrono que preenche o formulário TabNet (25 meses × quantidade e valor) e captura a tabela gerada | Playwright |
-| Staging e produção | 50 tabelas de staging, limpeza (IGNORADO, código IBGE, separadores) e carga das matrizes `aih_qtd` e `aih_vl` com tipagem forte | SQLite → PostgreSQL (IESB) |
+| Extração | Robô assíncrono que preenche o formulário TabNet, um mês e uma métrica por vez, e captura a tabela gerada ([`extracao/`](extracao/README.md)) | Playwright |
+| Staging e produção | Uma tabela por mês e métrica, limpeza (IGNORADO, código IBGE, separadores) e carga das matrizes `aih_qtd` e `aih_vl` com tipagem forte | SQLite → PostgreSQL (IESB) |
 | Dados do app | Snapshot das tabelas de produção em Parquet, com municípios, UF e região do IBGE | `scripts/atualizar_dados.py` |
 | Consulta | SQL direto sobre os Parquet, só com as colunas e linhas do recorte | DuckDB (somente leitura) |
 | Dashboard | Filtros Ano → Mês → UF → Município (abre com todos os dados), KPIs com delta, estatísticas descritivas, 6 gráficos, export CSV | Streamlit + Plotly |
@@ -105,6 +105,7 @@ aih_sus/
 ├── registro_logs.py             # Registro das conversas e medidas: agente_logs (PostgreSQL) ou CSV local
 ├── avaliacao/                   # Conjunto de avaliação, corretor e execução
 ├── prompts/                     # Prompt de sistema, um arquivo por versão
+├── extracao/                    # Robô do TabNet, staging em SQLite e carga no PostgreSQL
 ├── custos.py                    # Preço de tabela por modelo e custo estimado por resposta
 ├── scripts/atualizar_dados.py   # PostgreSQL (ou CSVs exportados) -> data/
 ├── data/
@@ -123,8 +124,8 @@ aih_sus/
 
 ## Limitações conhecidas
 
-* **Snapshot:** os dados vão de jan/2024 a jan/2026, exportados do PostgreSQL do IESB. Meses novos exigem rodar `scripts/atualizar_dados.py` e publicar de novo.
-* **Código de extração:** o robô Playwright e o staging em SQLite descritos acima não estão neste repositório. Aqui ficam o app e o script que gera os dados do app a partir do banco de produção.
+* **Atualização:** a carga inicial (jan/2024 a jan/2026) veio do PostgreSQL do IESB. Os meses seguintes são coletados no TabNet por um workflow mensal e entram por PR. O DATASUS publica com cerca de dois meses de atraso e completa os meses recentes aos poucos: o último sai uns 7% menor do que será, então uma queda no mês mais recente pode não ser real.
+* **Extração:** o robô e o staging estão em [`extracao/`](extracao/README.md). Dependem do formulário do TabNet, que pode mudar sem aviso.
 * **Cota gratuita do Groq:** com muito uso simultâneo, o assistente pode responder que a cota foi atingida. O dashboard não é afetado.
 * **Qualidade das respostas:** perguntas vagas ("problemas do coração") dependem da escolha do grupo de procedimento pelo modelo. O prompt pede que ele diga quais grupos usou, e as consultas ficam visíveis para conferência.
 * **Logs no Streamlit Cloud:** sem PostgreSQL configurado, o CSV de logs se perde quando o app reinicia.

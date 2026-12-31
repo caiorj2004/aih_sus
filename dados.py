@@ -10,7 +10,7 @@ Por que DuckDB + Parquet (e não PostgreSQL como fonte principal):
   o limite de memória do Streamlit Community Cloud ("End of Service").
 - O app abre sem depender de rede, de credenciais nem do banco do IESB.
 
-Arquivos em data/ (gerados a partir do PostgreSQL por scripts/atualizar_dados.py):
+Arquivos em data/ (meses novos entram por extracao/atualizar_app.py; carga inicial, por scripts/atualizar_dados.py):
     aih_qtd.parquet    quantidades aprovadas: ano, mes, cod_municipio, municipio, qtd_XXXX, total
     aih_vl.parquet     valores aprovados (R$): ano, mes, cod_municipio, municipio, vl_XXXX, total
     municipios.parquet cod_municipio (6 dígitos, como no TabNet), nome, UF, região, capital, lat/long (IBGE)
@@ -71,12 +71,15 @@ def calculate_average_ticket(total_value: float, total_quantity: float) -> float
 # ---------------------------------------------------------------------------
 # Conexão (DuckDB somente leitura sobre os Parquet)
 # ---------------------------------------------------------------------------
-def criar_views(destino: Path = DB_FILE) -> Path:
-    """Cria (ou recria) o arquivo DuckDB com views sobre os Parquet. Não copia os dados."""
+def criar_views(destino: Path = DB_FILE, pasta_sih: Path = DATA_DIR) -> Path:
+    """Cria (ou recria) o arquivo DuckDB com views sobre os Parquet. Não copia os dados.
+
+    `pasta_sih` é onde estão aih_qtd e aih_vl: a avaliação do assistente usa uma cópia congelada.
+    """
     destino.unlink(missing_ok=True)
     with duckdb.connect(str(destino)) as con:
-        con.execute(f"CREATE VIEW aih_qtd AS SELECT * FROM read_parquet('{QTD_FILE.as_posix()}')")
-        con.execute(f"CREATE VIEW aih_vl AS SELECT * FROM read_parquet('{VL_FILE.as_posix()}')")
+        con.execute(f"CREATE VIEW aih_qtd AS SELECT * FROM read_parquet('{(pasta_sih / QTD_FILE.name).as_posix()}')")
+        con.execute(f"CREATE VIEW aih_vl AS SELECT * FROM read_parquet('{(pasta_sih / VL_FILE.name).as_posix()}')")
         con.execute(f"CREATE VIEW municipios AS SELECT * FROM read_parquet('{MUN_FILE.as_posix()}')")
         con.execute(f"CREATE VIEW dic_geral AS SELECT * FROM read_csv('{DIC_FILE.as_posix()}', "
                     "header=true, all_varchar=true)")
@@ -99,7 +102,7 @@ def consultar(sql: str, params: Optional[list] = None) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 # Metadados
 # ---------------------------------------------------------------------------
-@st.cache_data(show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def get_procedure_columns() -> Tuple[List[str], List[str]]:
     """Colunas de procedimento existentes em cada matriz (qtd_* e vl_*), na ordem do arquivo."""
     qtd = [c for c in consultar("DESCRIBE aih_qtd")["column_name"] if c.startswith("qtd_")]
@@ -107,7 +110,7 @@ def get_procedure_columns() -> Tuple[List[str], List[str]]:
     return qtd, vl
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def load_filter_options() -> Tuple[List[str], List[str], pd.DataFrame]:
     """(anos, meses em ordem de calendário, DataFrame de UFs com uf_codigo, uf_sigla, uf_nome)."""
     anos = consultar("SELECT DISTINCT ano FROM aih_qtd ORDER BY ano")["ano"].astype(str).tolist()
@@ -148,10 +151,9 @@ def load_consolidated_data(selected_years: Tuple[str, ...], selected_months: Tup
     if not selected_years or not selected_months:
         return pd.DataFrame()
     qtd_cols, vl_cols = get_procedure_columns()
-    where, params = _filtros(selected_years, selected_months, selected_ufs, selected_municipios)
     sel_qtd = ", ".join(f"CAST(q.{c} AS INTEGER) AS {c}" for c in qtd_cols)
     sel_vl = ", ".join(f"v.{c}" for c in vl_cols)
-    return consultar(f"""
+    sql = f"""
         SELECT q.ano, q.mes, q.cod_municipio,
                m.municipio_nome, m.uf_codigo, m.uf_sigla, m.uf_nome,
                CAST(q.total AS BIGINT) AS total_qtd, v.total AS total_vl,
@@ -159,7 +161,17 @@ def load_consolidated_data(selected_years: Tuple[str, ...], selected_months: Tup
         FROM aih_qtd q
         JOIN aih_vl v USING (ano, mes, cod_municipio)
         JOIN municipios m ON m.cod_municipio = q.cod_municipio
-        WHERE {where}""", params)
+        WHERE """
+    # Um semestre por vez: buscar tudo junto gasta cerca de 160 MB a mais no pico, e o limite do app é 1 GB.
+    meses = sorted(selected_months, key=month_to_num)
+    semestres = [s for s in ([m for m in meses if month_to_num(m) <= 6], [m for m in meses if month_to_num(m) > 6]) if s]
+    partes = []
+    for ano in selected_years:
+        for semestre in semestres:
+            where, params = _filtros((ano,), semestre, selected_ufs, selected_municipios)
+            partes.append(consultar(sql + where, params))
+    cheias = [p for p in partes if len(p)] or partes[:1]  # o concat perde os tipos se houver parte vazia
+    return pd.concat(cheias, ignore_index=True)
 
 
 @st.cache_data(ttl=3600, max_entries=64, show_spinner=False)

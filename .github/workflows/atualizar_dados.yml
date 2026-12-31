@@ -1,0 +1,66 @@
+name: Atualização dos dados
+
+# Todo dia 20: coleta no TabNet os meses novos, refaz os 6 últimos (o DATASUS os completa aos poucos), testa e
+# abre uma PR com os dados.
+# Nas PRs que mexem na extração, ensaia tudo no site de verdade, sem publicar nada.
+on:
+  schedule:
+    - cron: "17 9 20 * *"
+  workflow_dispatch:
+  pull_request:
+    paths: ["extracao/**", ".github/workflows/atualizar_dados.yml"]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: atualizar-dados
+
+defaults:
+  run:
+    shell: bash  # com pipefail: erro antes de um "| tee" também para o workflow
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          pip install -r extracao/requirements.txt pytest
+          playwright install --with-deps chromium
+
+      - name: Coletar
+        run: |
+          python extracao/coleta.py --novos
+          python extracao/staging.py
+          python extracao/atualizar_app.py | tee resumo.txt
+
+      - name: Testar com os dados novos
+        run: |
+          git diff --quiet data && exit 0
+          pytest -q
+          python scripts/medir_memoria.py 1000 | tee -a resumo.txt
+
+      - if: always()
+        run: cat resumo.txt >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Abrir a PR
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet data && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c dados/atualizacao
+          git commit -m "Dados do SIH/SUS atualizados pelo TabNet" -- data
+          git push --force origin dados/atualizacao
+          { cat resumo.txt; echo; echo "Coletado no TabNet pelo workflow de atualização, que já rodou os testes com os dados novos."; } > corpo.md
+          gh pr view dados/atualizacao --json state --jq .state | grep -q OPEN \
+            || gh pr create --base main --head dados/atualizacao --title "Dados novos do SIH/SUS" --body-file corpo.md \
+            || { echo "::error::Branch enviada, mas a PR não foi aberta. Libere em Settings > Actions > General > Allow GitHub Actions to create and approve pull requests."; exit 1; }
