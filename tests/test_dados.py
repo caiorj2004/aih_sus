@@ -43,3 +43,11 @@ def test_recorte_consolidado_e_delta():
 def test_banco_e_somente_leitura():
     with pytest.raises(duckdb.Error):
         dados.consultar("CREATE TABLE invasor (x INTEGER)")
+
+
+def test_aviso_so_aparece_quando_o_recorte_tem_os_meses_mais_recentes(monkeypatch):
+    todos = dados.pd.DataFrame({"ano": ["2025", "2026", "2025", "2025"], "mes": ["Dez", "Jan", "Nov", "Jan"]})
+    monkeypatch.setattr(dados, "consultar", lambda sql: todos)
+    assert "Dez/2025 e Jan/2026" in dados.aviso_meses_recentes(("2025", "2026"), ("Jan", "Nov", "Dez"))
+    assert "incompletos: Jan/2026." in dados.aviso_meses_recentes(("2026",), ("Jan",))
+    assert dados.aviso_meses_recentes(("2025",), ("Jan", "Nov")) is None

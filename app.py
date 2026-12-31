@@ -16,6 +16,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from dados import (
+    aviso_meses_recentes,
     calculate_average_ticket,
     get_period_totals,
     get_procedure_columns,
@@ -326,6 +327,8 @@ _pode_carregar = bool(_db_error is None and _years and selected_years_tuple and 
 df_recorte = (load_consolidated_data(selected_years_tuple, selected_months_tuple, selected_ufs,
                                      selected_municipios) if _pode_carregar else pd.DataFrame())
 
+_aviso_recentes = aviso_meses_recentes(selected_years_tuple, selected_months_tuple) if _pode_carregar else None
+
 # ── A) Raw Data ──────────────────────────────────────────────────────────────
 with tab_raw:
     if _db_error is not None or not _years:
@@ -386,6 +389,10 @@ with tab_raw:
                 format_currency(kpi_ticket_medio),
                 delta=format_delta(current_ticket_medio, prev_ticket),
             )
+
+            st.caption(delta_caption)
+            if _aviso_recentes:
+                st.info(_aviso_recentes, icon="⏳")
 
             st.subheader("Dados consolidados após filtros")
             # Formatar em texto cada célula de um recorte grande (Brasil inteiro: ~139 mil linhas x 110 colunas)
@@ -523,6 +530,9 @@ with tab_charts:
             avail_qtd_cols = ["total_qtd"] + [c for c in qtd_proc_cols if c in df_all.columns]
             avail_vl_cols = ["total_vl"] + [c for c in vl_proc_cols if c in df_all.columns]
             
+            if _aviso_recentes:
+                st.info(_aviso_recentes, icon="⏳")
+
             # 1. Evolução da quantidade de procedimentos
             st.subheader("1) Evolução da quantidade de procedimentos")
             serie_qtd_col = st.selectbox(

@@ -64,6 +64,21 @@ def previous_period(year: str, month: str) -> Optional[Tuple[str, str]]:
     return str(int(year) - 1), MESES[11]
 
 
+def aviso_meses_recentes(selected_years, selected_months) -> Optional[str]:
+    """Aviso se o recorte inclui os dois meses mais recentes, que o DATASUS ainda está completando.
+
+    Medido em 31/12/2026: jan/2026 e dez/2025, os dois últimos na carga original, cresceram 7% e 1,5% depois.
+    """
+    periodos = consultar("SELECT DISTINCT ano, mes FROM aih_qtd").itertuples(index=False, name=None)
+    recentes = sorted(periodos, key=lambda p: (p[0], month_to_num(p[1])))[-2:]
+    no_recorte = [f"{mes}/{ano}" for ano, mes in recentes if ano in selected_years and mes in selected_months]
+    if not no_recorte:
+        return None
+    return (f"**Dados ainda incompletos: {' e '.join(no_recorte)}.** O DATASUS continua recebendo registros depois de "
+            "publicar um mês. Em jan/2026, o total cresceu 7% depois da primeira publicação que usamos. "
+            "Uma queda no fim da série pode não ser real.")
+
+
 def calculate_average_ticket(total_value: float, total_quantity: float) -> float:
     return (total_value / total_quantity) if abs(total_quantity) >= EPSILON else 0.0
 
