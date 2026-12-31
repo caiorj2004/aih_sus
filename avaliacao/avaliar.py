@@ -12,6 +12,7 @@ por dia, divididas com o app publicado: a avaliação para em --max-chamadas ou 
 que já fez e continua dali na próxima execução.
 """
 import argparse
+import datetime
 import json
 import os
 import re
@@ -34,6 +35,7 @@ from custos import custo_estimado  # noqa: E402
 from dados import consultar  # noqa: E402
 
 CASOS = RAIZ / "avaliacao" / "casos.yaml"
+HOJE = datetime.date(2026, 12, 29)  # data fixa: as referências de "ano passado" são de 2025
 SAIDA = RAIZ / "avaliacao" / "resultados"
 TOKENS_POR_MINUTO, CHAMADAS_POR_MINUTO = 8000, 10  # plano gratuito do Groq para o gpt-oss-120b
 
@@ -143,7 +145,7 @@ def main() -> None:
     a = ap.parse_args()
 
     casos = [c for c in carregar_casos() if not a.casos or c["id"] in a.casos]
-    prompt = montar_prompt(consultar, a.versao)
+    prompt = montar_prompt(consultar, a.versao, HOJE)
     SAIDA.mkdir(exist_ok=True)
     base = SAIDA / f"{a.modelo.split('/')[-1]}-{a.versao}-{prompt.hash}"
     arquivo = base.with_suffix(".jsonl")

@@ -347,9 +347,9 @@
   tipo: "dado"
   sql:
     - |-
-      SELECT SUM(qtd_0201) + SUM(qtd_0202) + SUM(qtd_0203) + SUM(qtd_0204) + SUM(qtd_0205) + SUM(qtd_0206) + SUM(qtd_0207) + SUM(qtd_0208) + SUM(qtd_0209) + SUM(qtd_0210) + SUM(qtd_0211) + SUM(qtd_0212) + SUM(qtd_0214) FROM aih_qtd WHERE ano = '2025'
+      SELECT SUM(qtd_0201) + SUM(qtd_0202) + SUM(qtd_0203) + SUM(qtd_0204) + SUM(qtd_0205) + SUM(qtd_0206) + SUM(qtd_0207) + SUM(qtd_0208) + SUM(qtd_0209) + SUM(qtd_0210) + SUM(qtd_0211) + SUM(qtd_0212) + SUM(qtd_0213) + SUM(qtd_0214) FROM aih_qtd WHERE ano = '2025'
     - |-
-      SELECT SUM(qtd_0202) + SUM(qtd_0203) + SUM(qtd_0204) + SUM(qtd_0205) + SUM(qtd_0206) + SUM(qtd_0207) + SUM(qtd_0208) + SUM(qtd_0209) + SUM(qtd_0210) + SUM(qtd_0211) + SUM(qtd_0214) FROM aih_qtd WHERE ano = '2025'
+      SELECT SUM(qtd_0202) + SUM(qtd_0203) + SUM(qtd_0204) + SUM(qtd_0205) + SUM(qtd_0206) + SUM(qtd_0207) + SUM(qtd_0208) + SUM(qtd_0209) + SUM(qtd_0210) + SUM(qtd_0211) + SUM(qtd_0213) + SUM(qtd_0214) FROM aih_qtd WHERE ano = '2025'
   nota: "Subgrupos 02xx, com ou sem coleta de material (0201) e hemoterapia (0212)."
 
 - id: "vaga-03"

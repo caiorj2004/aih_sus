@@ -12,6 +12,7 @@ Agente de IA (text-to-SQL) sobre os dados do dashboard, independente do Streamli
 - Segurança: banco DuckDB aberto em modo somente leitura + validação do SQL (uma única
   instrução SELECT/WITH, sem funções que leem arquivos) + LIMIT automático.
 """
+import datetime
 import hashlib
 import re
 import time
@@ -20,12 +21,13 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, List, Optional
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 from langchain_core.callbacks import BaseCallbackHandler
 
 PASTA_PROMPTS = Path(__file__).parent / "prompts"
-VERSAO_PROMPT = "v1"      # versão em uso: prompts/sistema-<versão>.md (como criar outra: prompts/README.md)
+VERSAO_PROMPT = "v2"      # versão em uso: prompts/sistema-<versão>.md (como criar outra: prompts/README.md)
 MAX_LINHAS = 200          # linhas devolvidas ao modelo por consulta
 MAX_CARACTERES = 6000     # tamanho máximo do resultado enviado ao modelo
 MAX_PASSOS = 12           # limite de passos do agente (cada consulta = 2 passos)
@@ -115,19 +117,31 @@ class Prompt:
     """Texto pronto para o modelo e a versão do arquivo de onde ele veio."""
     texto: str
     versao: str
+    sem_data: Optional[str] = None  # o texto com os campos de data ainda em branco
 
     @property
     def hash(self) -> str:
-        return hashlib.sha256(self.texto.encode()).hexdigest()[:12]
+        """Não considera a data: hash diferente na mesma versão = os dados mudaram, não o dia."""
+        return hashlib.sha256((self.sem_data or self.texto).encode()).hexdigest()[:12]
 
     @classmethod
-    def montar(cls, versao: str, **valores: str) -> "Prompt":
+    def montar(cls, versao: str, hoje: datetime.date, **valores: str) -> "Prompt":
         """Preenche os campos {{nome}} de prompts/sistema-<versão>.md; campo sem valor é erro."""
         modelo = (PASTA_PROMPTS / f"sistema-{versao}.md").read_text(encoding="utf-8")
-        return cls(re.sub(r"\{\{(\w+)\}\}", lambda m: valores[m.group(1)], modelo), versao)
+        datas = {"hoje": f"{hoje:%d/%m/%Y}", "ano_atual": str(hoje.year), "ano_passado": str(hoje.year - 1)}
+
+        def preencher(texto, campos):
+            return re.sub(r"\{\{(\w+)\}\}", lambda m: campos[m.group(1)], texto)
+        sem_data = preencher(modelo, {**{d: "{{" + d + "}}" for d in datas}, **valores})
+        return cls(preencher(sem_data, datas), versao, sem_data)
 
 
-def montar_prompt(consultar: Callable[[str], pd.DataFrame], versao: str = VERSAO_PROMPT) -> Prompt:
+def hoje_brasilia() -> datetime.date:
+    return datetime.datetime.now(ZoneInfo("America/Sao_Paulo")).date()  # o servidor usa UTC
+
+
+def montar_prompt(consultar: Callable[[str], pd.DataFrame], versao: str = VERSAO_PROMPT,
+                  hoje: Optional[datetime.date] = None) -> Prompt:
     """Prompt de sistema com o esquema real e o dicionário de procedimentos (evita consultas exploratórias)."""
     qtd = [c for c in consultar("DESCRIBE aih_qtd")["column_name"] if c.startswith("qtd_")]
     vl = [c for c in consultar("DESCRIBE aih_vl")["column_name"] if c.startswith("vl_")]
@@ -144,7 +158,7 @@ def montar_prompt(consultar: Callable[[str], pd.DataFrame], versao: str = VERSAO
     linhas_periodo = [f"- {a}: {len(m)} mês(es) ({', '.join(sorted(m, key=lambda x: ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'].index(x)))})"
                       for a, m in periodos.itertuples(index=False)]
 
-    return Prompt.montar(versao, periodos="\n".join(linhas_periodo), grupos="\n".join(linhas_dic),
+    return Prompt.montar(versao, hoje or hoje_brasilia(), periodos="\n".join(linhas_periodo), grupos="\n".join(linhas_dic),
                          max_linhas=str(MAX_LINHAS))
 
 

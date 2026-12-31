@@ -1,4 +1,5 @@
 """Prompts versionados: versão publicada não muda e todos os campos são preenchidos."""
+import datetime
 import hashlib
 
 import pytest
@@ -7,7 +8,7 @@ import assistente
 import dados
 
 # hash de cada arquivo publicado; acrescente uma linha por versão nova, nunca altere as existentes
-PUBLICADAS = {"v1": "067a876228dc"}
+PUBLICADAS = {"v1": "067a876228dc", "v2": "c3f90fcc2aea"}
 
 
 def _versoes():
@@ -33,3 +34,15 @@ def test_campo_desconhecido_no_arquivo_e_erro(tmp_path, monkeypatch):
     monkeypatch.setattr(assistente, "PASTA_PROMPTS", tmp_path)
     with pytest.raises(KeyError):
         assistente.montar_prompt(dados.consultar, "x")
+
+
+def test_v2_informa_a_data_e_o_hash_so_muda_com_os_dados():
+    a = assistente.montar_prompt(dados.consultar, "v2", datetime.date(2026, 12, 29))
+    b = assistente.montar_prompt(dados.consultar, "v2", datetime.date(2027, 1, 1))
+    assert 'HOJE: 29/12/2026. "Este ano" é 2026 e "ano passado" é 2025.' in a.texto
+    assert 'HOJE: 01/01/2027. "Este ano" é 2027 e "ano passado" é 2026.' in b.texto
+    assert a.hash == b.hash and a.texto != b.texto
+
+
+def test_v1_continua_com_o_hash_que_esta_nos_logs():
+    assert assistente.montar_prompt(dados.consultar, "v1").hash == "9ca8e893e1e8"

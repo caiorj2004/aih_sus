@@ -24,8 +24,16 @@ O plano gratuito do Groq dá 100 chamadas por dia ao `gpt-oss-120b` (conferido e
 ## Limites conhecidos
 
 - Os avisos são reconhecidos por palavras-chave: um aviso escrito de forma incomum pode não ser reconhecido, e vice-versa. O relatório traz o texto de cada erro para conferência.
-- "Ano passado" é 2025, considerando 29/12/2026 como hoje. O prompt v1 não informa a data ao modelo.
+- "Ano passado" é 2025, considerando 29/12/2026 como hoje. O prompt v1 não informa a data ao modelo; a partir da v2, a avaliação informa essa data fixa.
+- A v2 foi escrita a partir dos erros da v1 neste mesmo conjunto, então a melhora medida aqui tende a ser otimista.
 
 ## Resultados
 
-Ainda sem medição.
+| Prompt | Data | Acerto | Perguntas do Caio | Complementares | Latência mediana | Custo de tabela |
+|---|---|---|---|---|---|---|
+| v1 | 30/12/2026 | **35/40 (88%)** | 6/10 | 29/30 | 1,0s | US$ 0,05 |
+| v2 | – | ainda não medida | | | | |
+
+Modelo: `openai/gpt-oss-120b`. As 40 respostas da v1 foram também conferidas uma a uma por leitura.
+
+Erros da v1: deixou a cesárea fora do gasto com partos; apresentou medicamentos de urgência como o gasto total com urgência; deu o total do Brasil para o Hospital de Base; apontou janeiro como o mês com mais cirurgias, porque 2026 só tem janeiro e ele foi contado uma vez a mais; respondeu uma pergunta fora do assunto.
