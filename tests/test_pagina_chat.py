@@ -45,11 +45,11 @@ def test_pergunta_repetida_e_registrada_como_acerto_de_cache(monkeypatch):
 def test_mudar_o_prompt_nao_reaproveita_resposta_do_prompt_antigo(monkeypatch):
     registros = _preparar(monkeypatch, [AIMessage(content="Fim.")])
     _perguntar("Valor total por ano?")
-    novo = assistente.Prompt("outro texto", "v2")
-    monkeypatch.setattr(pagina_chat, "_prompt", lambda versao: novo)
+    novo = assistente.Prompt("outro texto", "v99")
+    monkeypatch.setattr(pagina_chat, "_prompt", lambda versao, hoje: novo)
     _perguntar("Valor total por ano?")
     assert [r[2]["cache_app"] for r in registros] == [False, False]
-    assert [r[2]["versao_prompt"] for r in registros] == [assistente.VERSAO_PROMPT, "v2"]
+    assert [r[2]["versao_prompt"] for r in registros] == [assistente.VERSAO_PROMPT, "v99"]
 
 
 def test_erro_do_modelo_e_registrado_com_medidas_e_aviso_de_cota(monkeypatch):
