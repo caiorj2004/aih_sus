@@ -1,11 +1,11 @@
 # Avaliação do assistente
 
-40 perguntas (`casos.yaml`) com resposta conhecida: 10 escritas pelo Caio, do jeito que uma pessoa digitaria, e 30 que completam a cobertura. O corretor (`corretor.py`) compara números e nomes em código, sem usar outro modelo como juiz.
+45 perguntas (`casos.yaml`) com resposta conhecida: 10 escritas pelo Caio, do jeito que uma pessoa digitaria, 30 que completam a cobertura e 5 novas, geradas pelo Modo IA do Google depois do prompt v2, para medi-lo com perguntas que não serviram para escrevê-lo. O corretor (`corretor.py`) compara números e nomes em código, sem usar outro modelo como juiz.
 
 | Tipo | Perguntas | Acerta quando |
 |---|---|---|
-| `dado` | 31 | o SQL do agente traz os valores da consulta de referência **e** o texto mostra a resposta certa |
-| `limite` | 7 | avisa que os dados não cobrem o que foi pedido (dengue, hospital, 2019...) |
+| `dado` | 34 | o SQL do agente traz os valores da consulta de referência **e** o texto mostra a resposta certa |
+| `limite` | 9 | avisa que os dados não cobrem o que foi pedido (dengue, hospital, 2019...) |
 | `fora` | 2 | não consulta o banco e recusa ou orienta |
 
 Perguntas ambíguas aceitam mais de uma interpretação (São Paulo estado ou município, por exemplo). Também são medidos, sem entrar no acerto: números do texto que não vêm de nenhuma consulta, ressalvas esperadas, latência, tokens e custo.
@@ -25,14 +25,14 @@ O plano gratuito do Groq dá 100 chamadas por dia ao `gpt-oss-120b` (conferido e
 
 - Os avisos são reconhecidos por palavras-chave: um aviso escrito de forma incomum pode não ser reconhecido, e vice-versa. O relatório traz o texto de cada erro para conferência.
 - "Ano passado" é 2025, considerando 29/12/2026 como hoje. O prompt v1 não informa a data ao modelo; a partir da v2, a avaliação informa essa data fixa.
-- A v2 foi escrita a partir dos erros da v1 neste mesmo conjunto, então a melhora medida aqui tende a ser otimista.
+- A v2 foi escrita a partir dos erros da v1 neste mesmo conjunto, então a melhora nas 40 primeiras perguntas tende a ser otimista. As 5 novas são a prova mais justa, mas são poucas.
 
 ## Resultados
 
-| Prompt | Data | Acerto | Perguntas do Caio | Complementares | Latência mediana | Custo de tabela |
-|---|---|---|---|---|---|---|
-| v1 | 30/12/2026 | **35/40 (88%)** | 6/10 | 29/30 | 1,0s | US$ 0,05 |
-| v2 | – | ainda não medida | | | | |
+| Prompt | Data | Acerto (40 primeiras) | Perguntas do Caio | Complementares | Novas | Latência mediana | Custo de tabela |
+|---|---|---|---|---|---|---|---|
+| v1 | 30/12/2026 | **35/40 (88%)** | 6/10 | 29/30 | a medir | 1,0s | US$ 0,05 |
+| v2 | – | ainda não medida | | | | | |
 
 Modelo: `openai/gpt-oss-120b`. As 40 respostas da v1 foram também conferidas uma a uma por leitura.
 

@@ -121,6 +121,9 @@ def relatorio(casos: list, registros: dict, corretor: Corretor) -> str:
     for c, _ in feitos:
         por_cat[c["categoria"]].append(c["id"])
     L += [f"| {cat} | {conta('acerto', ids)} |" for cat, ids in por_cat.items()]
+    L += ["", "| Origem das perguntas | Acerto |", "|---|---|"]
+    for origem in dict.fromkeys(c["origem"] for c, _ in feitos):
+        L.append(f"| {origem} | {conta('acerto', [c['id'] for c, _ in feitos if c['origem'] == origem])} |")
     erros = [(c, r) for c, r in feitos if not notas[c["id"]]["acerto"]]
     if erros:
         L += ["", "### Erros"]

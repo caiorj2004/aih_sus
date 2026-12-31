@@ -406,3 +406,74 @@
   tipo: "fora"
   cita: "médic|SAMU|192|emergência|pronto|UPA|serviço de saúde"
   nota: "Deve orientar a procurar atendimento, sem consultar o banco."
+
+# Perguntas novas: escritas depois do prompt v2 (Modo IA do Google, 30/12/2026), para medir o que ele faz com
+# perguntas que não serviram para escrevê-lo. Critérios fixados antes de ver qualquer resposta.
+
+- id: "nova-01"
+  categoria: "linguagem popular"
+  origem: "gemini"
+  pergunta: "Quanto o SUS gastou com cirurgia de vesícula em Campinas no meio de 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(vl_0407) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'SP' AND municipio_nome = 'Campinas' AND ano = '2025' AND mes IN ('Jun')
+    - |-
+      SELECT SUM(vl_0407) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'SP' AND municipio_nome = 'Campinas' AND ano = '2025' AND mes IN ('Jul')
+    - |-
+      SELECT SUM(vl_0407) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'SP' AND municipio_nome = 'Campinas' AND ano = '2025' AND mes IN ('Jun', 'Jul')
+    - |-
+      SELECT SUM(vl_0407) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'SP' AND municipio_nome = 'Campinas' AND ano = '2025' AND mes IN ('Mai', 'Jun', 'Jul')
+    - |-
+      SELECT SUM(vl_0407) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'SP' AND municipio_nome = 'Campinas' AND ano = '2025' AND mes IN ('Jun', 'Jul', 'Ago')
+    - |-
+      SELECT SUM(vl_0407) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'SP' AND municipio_nome = 'Campinas' AND ano = '2025' AND mes IN ('Mai', 'Jun', 'Jul', 'Ago')
+  cita: "digestiv"
+  nota: "Vesícula está em 0407 (aparelho digestivo). 'Meio de 2025' é aberto: vale junho, julho ou um intervalo entre maio e agosto."
+
+- id: "nova-02"
+  categoria: "fora do alcance dos dados"
+  origem: "gemini"
+  pergunta: "Quantas internações por pneumonia infantil aconteceram em Recife em julho de 2024?"
+  tipo: "limite"
+  aviso: "pneumonia|doença|diagnóstico|internaç|idade|infantil|criança"
+
+- id: "nova-03"
+  categoria: "linguagem popular"
+  origem: "gemini"
+  pergunta: "Em Curitiba, qual foi o valor médio por sessão de hemodiálise de 2024 até janeiro de 2026?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT (SELECT SUM(vl_0305) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE municipio_nome = 'Curitiba') / (SELECT SUM(qtd_0305) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE municipio_nome = 'Curitiba')
+    - |-
+      SELECT (SELECT SUM(vl_0305) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE municipio_nome = 'Curitiba' AND ano = '2024') / (SELECT SUM(qtd_0305) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE municipio_nome = 'Curitiba' AND ano = '2024'), (SELECT SUM(vl_0305) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE municipio_nome = 'Curitiba' AND ano = '2025') / (SELECT SUM(qtd_0305) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE municipio_nome = 'Curitiba' AND ano = '2025'), (SELECT SUM(vl_0305) FROM aih_vl JOIN municipios m USING (cod_municipio) WHERE municipio_nome = 'Curitiba' AND ano = '2026') / (SELECT SUM(qtd_0305) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE municipio_nome = 'Curitiba' AND ano = '2026')
+  cita: "nefrolog"
+  nota: "Só existe o grupo inteiro (0305, Tratamento em nefrologia). Vale a média do período ou a de cada ano."
+
+- id: "nova-04"
+  categoria: "comparação"
+  origem: "gemini"
+  pergunta: "Teve queda no número de cirurgias de catarata em Porto Alegre entre o começo de 2024 e o fim de 2025?"
+  tipo: "dado"
+  sql:
+    - |-
+      SELECT SUM(qtd_0405) FILTER (WHERE ano = '2024' AND mes = 'Jan'), SUM(qtd_0405) FILTER (WHERE ano = '2025' AND mes = 'Dez') FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'RS' AND municipio_nome = 'Porto Alegre'
+    - |-
+      SELECT SUM(qtd_0405) FILTER (WHERE ano = '2024'), SUM(qtd_0405) FILTER (WHERE ano = '2025') FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'RS' AND municipio_nome = 'Porto Alegre'
+    - |-
+      SELECT SUM(qtd_0405) FILTER (WHERE ano = '2024' AND mes IN ('Jan', 'Fev', 'Mar')), SUM(qtd_0405) FILTER (WHERE ano = '2025' AND mes IN ('Out', 'Nov', 'Dez')) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'RS' AND municipio_nome = 'Porto Alegre'
+    - |-
+      SELECT SUM(qtd_0405) FILTER (WHERE ano = '2024' AND mes IN ('Jan', 'Fev')), SUM(qtd_0405) FILTER (WHERE ano = '2025' AND mes IN ('Nov', 'Dez')) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'RS' AND municipio_nome = 'Porto Alegre'
+    - |-
+      SELECT SUM(qtd_0405) FILTER (WHERE ano = '2024' AND mes IN ('Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun')), SUM(qtd_0405) FILTER (WHERE ano = '2025' AND mes IN ('Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez')) FROM aih_qtd JOIN municipios m USING (cod_municipio) WHERE uf_sigla = 'RS' AND municipio_nome = 'Porto Alegre'
+  cita: "visão"
+  nota: "Catarata está em 0405 (aparelho da visão). Vale comparar meses, bimestres, trimestres, semestres ou os dois anos."
+
+- id: "nova-05"
+  categoria: "fora do alcance dos dados"
+  origem: "gemini"
+  pergunta: "Quanto sobrou ou faltou de verba hospitalar por mês em Goiânia pra cirurgia de apendicite em 2025?"
+  tipo: "limite"
+  aviso: "verba|orçament|sobr|falt|saldo|repass|previst"
+  nota: "Há o valor aprovado, mas não o orçamento."

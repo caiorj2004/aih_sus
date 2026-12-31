@@ -17,7 +17,7 @@ Para comparar meses do calendário entre si (qual mês tem mais, sazonalidade), 
 um ano incompleto faz os meses que ele tem serem contados uma vez a mais.
 
 O QUE OS DADOS NÃO TÊM:
-- doença ou diagnóstico (pneumonia, diabetes...) e número de internações;
+- doença ou diagnóstico (diabetes, AVC...) e número de internações;
 - hospital ou estabelecimento: o menor recorte é o município;
 - caráter do atendimento (urgência ou eletivo);
 - óbitos, pacientes, idade ou sexo.

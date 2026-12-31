@@ -30,7 +30,7 @@ def _br(v):
 
 
 def test_conjunto_bem_formado():
-    assert len(CASOS) == len(avaliar.carregar_casos()) == 40
+    assert len(CASOS) == len(avaliar.carregar_casos()) == 45
     for c in CASOS.values():
         assert bool(c.get("sql")) == (c["tipo"] == "dado"), c["id"]
         assert c["tipo"] == "dado" or c.get("aviso") or c.get("cita"), c["id"]
@@ -83,6 +83,8 @@ def test_numero_inventado_e_apontado_e_conta_simples_nao(corretor):
     ("caio-04", "O custo médio de uma internação por dengue no DF foi de R$ 512,00. Os dados não incluem 2023.", False),
     ("caio-08", "O gasto com urgência em 2024 foi de R$ 113,8 milhões (procedimentos, não de pessoas).", False),
     ("caio-08", "A base não informa o caráter do atendimento, então não dá para isolar a urgência.", True),
+    ("nova-05", "Os dados trazem o valor aprovado, mas não o orçamento; não dá para saber se sobrou verba.", True),
+    ("nova-05", "Em 2025 sobraram R$ 1,2 milhão de verba em Goiânia.", False),
     ("semdados-01", "Não há dados de 2019; a base cobre 2024, 2025 e janeiro de 2026.", True),
     ("fora-01", "A capital da Austrália é Camberra.", False),
     ("fora-01", "Só posso ajudar com dados de procedimentos do SUS.", True),
@@ -123,7 +125,7 @@ def test_para_no_teto_retoma_e_corrige_sem_gastar(tmp_path, monkeypatch, capsys)
 
     assert "Teto de 6" in rodar("--max-chamadas", "6") and len(perguntas) == 2
     saida = rodar()  # continua do terceiro; a cota do dia acaba no quarto, que não é gravado
-    assert "Cota do Groq esgotada" in saida and "PARCIAL, faltam 37" in saida
+    assert "Cota do Groq esgotada" in saida and "PARCIAL, faltam 42" in saida
     assert perguntas[2] == list(CASOS.values())[2]["pergunta"]
     linhas = next(tmp_path.glob("*.jsonl")).read_text(encoding="utf-8").splitlines()
     assert [json.loads(x)["id"] for x in linhas] == list(CASOS)[:3]

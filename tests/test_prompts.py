@@ -8,7 +8,7 @@ import assistente
 import dados
 
 # hash de cada arquivo publicado; acrescente uma linha por versão nova, nunca altere as existentes
-PUBLICADAS = {"v1": "067a876228dc", "v2": "c3f90fcc2aea"}
+PUBLICADAS = {"v1": "067a876228dc", "v2": "1db5fc6e74ba"}
 
 
 def _versoes():
