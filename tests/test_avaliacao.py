@@ -8,7 +8,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "avaliacao"))
 import avaliar  # noqa: E402
-import dados  # noqa: E402
 from assistente import validar_sql  # noqa: E402
 from corretor import Corretor  # noqa: E402
 
@@ -18,7 +17,7 @@ DADO = [i for i, c in CASOS.items() if c["tipo"] == "dado"]
 
 @pytest.fixture(scope="module")
 def corretor():
-    return Corretor(dados.consultar)
+    return Corretor(avaliar.consultar)
 
 
 def _consulta(sql):
@@ -147,3 +146,13 @@ def test_espaco_fixo_no_nome_e_codigo_do_municipio(corretor):
              "| Brasília | 530010 | 15.180.112 |\n| Salvador | 292740 | 13.288.237 |\n| Recife | 261160 | 12.698.003 |")
     nota = corretor.corrigir(CASOS["local-02"], texto, _consulta(sql))
     assert nota["acerto"] and nota["sem_fonte"] == []
+
+
+def test_avaliacao_usa_dados_congelados():
+    periodos = avaliar.consultar("SELECT DISTINCT ano, mes FROM aih_vl UNION SELECT DISTINCT ano, mes FROM aih_qtd")
+    # mesmos números registrados em agente_logs quando o agente consultava o PostgreSQL do IESB
+    qtd = avaliar.consultar("SELECT SUM(total) AS t FROM aih_qtd GROUP BY ano ORDER BY ano")["t"].tolist()
+    vl = avaliar.consultar("SELECT ROUND(SUM(total), 2) AS t FROM aih_vl GROUP BY ano ORDER BY ano")["t"].tolist()
+    assert qtd == [466_288_815, 495_089_831, 38_661_480]
+    assert vl == [23_671_426_406.63, 25_730_966_451.49, 2_005_837_127.99]
+    assert len(periodos) == 25 and periodos.loc[periodos["ano"] == "2026", "mes"].tolist() == ["Jan"]

@@ -25,6 +25,7 @@ O plano gratuito do Groq dá 100 chamadas por dia ao `gpt-oss-120b` (conferido e
 
 - Os avisos são reconhecidos por palavras-chave: um aviso escrito de forma incomum pode não ser reconhecido, e vice-versa. O relatório traz o texto de cada erro para conferência.
 - "Ano passado" é 2025, considerando 29/12/2026 como hoje. O prompt v1 não informa a data ao modelo.
+- A avaliação usa uma cópia congelada dos dados (`avaliacao/dados/`, jan/2024 a jan/2026), mesmo com o app atualizado, para as notas continuarem comparáveis.
 
 ## Resultados
 
