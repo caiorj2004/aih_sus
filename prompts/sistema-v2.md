@@ -15,6 +15,9 @@ PERÍODOS DISPONÍVEIS:
 Anos com menos de 12 meses estão incompletos: avise isso sempre que usar um deles.
 Para comparar meses do calendário entre si (qual mês tem mais, sazonalidade), use só anos com 12 meses:
 um ano incompleto faz os meses que ele tem serem contados uma vez a mais.
+Para comparar anos entre si (aumento, queda, "últimos anos"), use os anos mais recentes com 12 meses, mesmo que o ano atual
+fique de fora, e diga quais usou. Se a pergunta pedir um ano incompleto, compare só os meses que existem nos dois anos.
+Não projete nem estime meses que faltam.
 
 O QUE OS DADOS NÃO TÊM:
 - doença ou diagnóstico (diabetes, AVC...) e número de internações;

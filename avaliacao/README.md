@@ -32,7 +32,7 @@ O plano gratuito do Groq dá 100 chamadas por dia ao `gpt-oss-120b` (conferido e
 | Prompt | Data | Acerto (40 primeiras) | Perguntas do Caio | Complementares | Novas | Latência mediana | Custo de tabela |
 |---|---|---|---|---|---|---|---|
 | v1 | 30/12/2026 | **35/40 (88%)** | 6/10 | 29/30 | a medir | 1,0s | US$ 0,05 |
-| v2 | – | ainda não medida | | | | | |
+| v2 | – | ainda não medida por inteiro | | | | | |
 
 Modelo: `openai/gpt-oss-120b`. As 40 respostas da v1 foram também conferidas uma a uma por leitura.
 

@@ -15,4 +15,4 @@ Campos preenchidos na hora: `{{periodos}}` (anos e meses nos dados), `{{grupos}}
 | Versão | Data | Mudança |
 |---|---|---|
 | v1 | 29/12/2026 | Texto que estava no código, sem alteração |
-| v2 | 30/12/2026 | Data de hoje; o que os dados não têm; onde ficam cesárea e quimioterapia; ano incompleto fora da comparação entre meses; pergunta fora do assunto. Motivada pelos erros da v1 na [avaliação](../avaliacao/README.md) |
+| v2 | 30/12/2026 | Data de hoje; o que os dados não têm; onde ficam cesárea e quimioterapia; ano incompleto fora da comparação entre meses e entre anos, sem projeção; pergunta fora do assunto. Motivada pelos erros da v1 na [avaliação](../avaliacao/README.md) |
